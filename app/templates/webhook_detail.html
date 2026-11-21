@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block title %}Webhook {{ webhook.id }} · Webhook Relay{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Webhook #{{ webhook.id }}</h1>
+    <p class="muted mono">{{ webhook.source }} / {{ webhook.source_id }}</p>
+  </div>
+  <span class="badge badge-large status-{{ webhook.status }}">{{ webhook.status.replace('_', ' ') }}</span>
+</div>
+
+<section class="card">
+  <h2>Event metadata</h2>
+  <dl class="meta-grid">
+    <div><dt>Source</dt><dd>{{ webhook.source }}</dd></div>
+    <div><dt>Upstream delivery ID</dt><dd class="mono">{{ webhook.source_id }}</dd></div>
+    <div><dt>Received</dt><dd>{{ webhook.received_at|utc }}</dd></div>
+    <div><dt>Delivery cycle</dt><dd>{{ webhook.cycle }}</dd></div>
+    <div><dt>Destination</dt><dd class="mono">{{ destination_url }}</dd></div>
+    <div><dt>Payload</dt><dd>{{ payload_size }} bytes (stored, hidden by default)</dd></div>
+    <div><dt>Attempts this cycle</dt><dd>{{ attempts|selectattr('cycle', 'equalto', webhook.cycle)|list|length }} / {{ max_attempts }}</dd></div>
+    <div>
+      <dt>Next scheduled retry</dt>
+      <dd>
+        {% if webhook.status == 'active' and latest_attempt and latest_attempt.next_retry_at %}
+          {{ latest_attempt.next_retry_at|utc }}
+        {% else %}—{% endif %}
+      </dd>
+    </div>
+  </dl>
+</section>
+
+<section class="card">
+  <div class="card-head">
+    <h2>Attempt timeline</h2>
+    <span class="muted small">Every attempt is retained across manual retry cycles.</span>
+  </div>
+  {% if attempts %}
+  {% for cycle, cycle_attempts in attempts|groupby('cycle') %}
+  <h3 class="cycle-head">Cycle {{ cycle }}</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>#</th><th>Status</th><th>HTTP</th><th>Response / error</th><th>Duration</th><th>Attempted (UTC)</th><th>Next retry (UTC)</th></tr>
+      </thead>
+      <tbody>
+      {% for attempt in cycle_attempts %}
+        <tr>
+          <td>{{ attempt.attempt_number }}</td>
+          <td><span class="badge status-{{ attempt.status }}">{{ attempt.status }}</span></td>
+          <td class="mono">{{ attempt.response_code or '—' }}</td>
+          <td class="detail-cell">
+            {% if attempt.error_message %}<span class="error-text">{{ attempt.error_message }}</span>{% endif %}
+            {% if attempt.response_message %}<span class="muted">{{ attempt.response_message }}</span>{% endif %}
+            {% if not attempt.error_message and not attempt.response_message %}—{% endif %}
+          </td>
+          <td class="nowrap">{{ attempt.duration_ms|duration }}</td>
+          <td class="nowrap">{{ attempt.attempted_at|utc }}</td>
+          <td class="nowrap">{{ attempt.next_retry_at|utc }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endfor %}
+  {% else %}
+  <div class="empty"><p>No delivery attempts yet. Work is pending reconciliation.</p></div>
+  {% endif %}
+</section>
+
+{% if webhook.status == 'dead_letter' %}
+<section class="card retry-card">
+  <h2>Dead-letter recovery</h2>
+  <p>Starting a manual retry opens cycle {{ webhook.cycle + 1 }} with a fresh five-attempt budget.
+     Existing attempts and the audit trail are preserved.</p>
+  <form method="post" action="{{ url_for('dashboard.retry_webhook', webhook_id=webhook.id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="primary" type="submit">Retry this webhook</button>
+  </form>
+</section>
+{% endif %}
+
+{% if audit %}
+<section class="card">
+  <h2>Manual retry audit</h2>
+  <ul class="audit-list">
+    {% for entry in audit %}
+    <li>
+      <span class="mono">{{ entry.created_at|utc }}</span> ·
+      cycle {{ entry.new_cycle }} started by <strong>{{ entry.actor }}</strong>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% endblock %}

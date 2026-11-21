@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Sign in · Webhook Relay{% endblock %}
+{% block content %}
+<div class="login-wrap">
+  <section class="card login-card">
+    <h1>Operator sign in</h1>
+    <p class="muted">Delivery history and dead-letter replay are protected.</p>
+    <form method="post" action="{{ url_for('auth.login') }}" class="stack">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label for="username">Username</label>
+      <input id="username" name="username" autocomplete="username" required autofocus>
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" required>
+      <button class="primary" type="submit">Sign in</button>
+    </form>
+  </section>
+</div>
+{% endblock %}

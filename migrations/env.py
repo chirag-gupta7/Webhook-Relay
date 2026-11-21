@@ -1,20 +1,25 @@
 from logging.config import fileConfig
 
-from sqlalchemy import engine_from_config
-from sqlalchemy import pool
-
 from alembic import context
-from app.models import IncomingWebhook
-from app.extensions import db
-from app.config import Config 
+from dotenv import load_dotenv
+from sqlalchemy import engine_from_config, pool
+
+load_dotenv()
+
+from app.config import Config  # noqa: E402
+from app.extensions import db  # noqa: E402
+from app.models import IncomingWebhook  # noqa: E402, F401
+
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
 config = context.config
-config.set_main_option("sqlalchemy.url",Config.SQLALCHEMY_DATABASE_URI)
+config.set_main_option(
+    "sqlalchemy.url", Config.SQLALCHEMY_DATABASE_URI.replace("%", "%%")
+)
 
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.
-if config.config_file_name is not None:
+if config.config_file_name is not None and config.file_config.has_section("loggers"):
     fileConfig(config.config_file_name)
 
 # add your model's MetaData object here

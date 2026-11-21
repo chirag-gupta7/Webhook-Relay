@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}Dead letters · Webhook Relay{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Dead letters</h1>
+    <p class="muted">Events that exhausted their automatic five-attempt budget in the current cycle.</p>
+  </div>
+</div>
+
+<form method="get" class="filters">
+  <label>Source
+    <select name="source">
+      <option value="">All</option>
+      {% for item in sources %}
+      <option value="{{ item }}" {% if source == item %}selected{% endif %}>{{ item }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <button type="submit">Apply</button>
+  <a class="button-secondary" href="{{ url_for('dashboard.dead_letters') }}">Reset</a>
+</form>
+
+<section class="card">
+  {% if pagination.items %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Source</th><th>Delivery ID</th><th>Received (UTC)</th><th>Cycle</th><th>Last error</th><th></th></tr>
+      </thead>
+      <tbody>
+      {% for webhook in pagination.items %}
+        {% set rows = attempts.get(webhook.id, []) %}
+        {% set latest = rows[0] if rows else none %}
+        <tr>
+          <td>{{ webhook.source }}</td>
+          <td class="mono truncate"><a href="{{ url_for('dashboard.webhook_detail', webhook_id=webhook.id) }}">{{ webhook.source_id }}</a></td>
+          <td class="nowrap">{{ webhook.received_at|utc }}</td>
+          <td>{{ webhook.cycle }}</td>
+          <td class="detail-cell">{{ latest.error_message if latest and latest.error_message else '—' }}</td>
+          <td>
+            <form method="post" action="{{ url_for('dashboard.retry_webhook', webhook_id=webhook.id) }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit">Retry</button>
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty">
+    <p>No dead-lettered webhooks.</p>
+    <p class="muted">Failures that exhaust the retry budget will appear here.</p>
+  </div>
+  {% endif %}
+</section>
+
+{% if pagination.pages > 1 %}
+<nav class="pager">
+  {% if pagination.has_prev %}
+    <a href="{{ url_for('dashboard.dead_letters', page=pagination.prev_num, source=source) }}">← Newer</a>
+  {% else %}<span class="muted">← Newer</span>{% endif %}
+  <span>Page {{ pagination.page }} of {{ pagination.pages }}</span>
+  {% if pagination.has_next %}
+    <a href="{{ url_for('dashboard.dead_letters', page=pagination.next_num, source=source) }}">Older →</a>
+  {% else %}<span class="muted">Older →</span>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}

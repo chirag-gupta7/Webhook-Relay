@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Overview · Webhook Relay{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Delivery overview</h1>
+    <p class="muted">Inbound GitHub events and their delivery state.</p>
+  </div>
+</div>
+
+<section class="stats">
+  <div class="stat"><span class="stat-label">Received</span><strong>{{ total }}</strong></div>
+  <div class="stat"><span class="stat-label">Active / pending</span><strong>{{ counts.get('active', 0) }}</strong></div>
+  <div class="stat"><span class="stat-label">Delivered</span><strong>{{ counts.get('delivered', 0) }}</strong></div>
+  <div class="stat"><span class="stat-label">Dead-lettered</span><strong>{{ counts.get('dead_letter', 0) }}</strong></div>
+  <div class="stat">
+    <span class="stat-label">Event success rate</span>
+    <strong>{% if success_rate is none %}—{% else %}{{ "%.1f"|format(success_rate) }}%{% endif %}</strong>
+  </div>
+</section>
+<p class="muted small">
+  Success rate = delivered events ÷ (delivered + dead-lettered events). Active events are excluded
+  because their outcome is not final.
+</p>
+
+<section class="card">
+  <div class="card-head">
+    <h2>Recent events</h2>
+    <a href="{{ url_for('dashboard.webhooks') }}">View all</a>
+  </div>
+  {% if recent %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Source</th><th>Delivery ID</th><th>Received (UTC)</th><th>Status</th><th>Attempts</th><th>Latest result</th></tr>
+      </thead>
+      <tbody>
+      {% for webhook in recent %}
+        {% set rows = attempts.get(webhook.id, []) %}
+        {% set latest = rows[0] if rows else none %}
+        <tr>
+          <td>{{ webhook.source }}</td>
+          <td class="mono truncate"><a href="{{ url_for('dashboard.webhook_detail', webhook_id=webhook.id) }}">{{ webhook.source_id }}</a></td>
+          <td class="nowrap">{{ webhook.received_at|utc }}</td>
+          <td><span class="badge status-{{ webhook.status }}">{{ webhook.status.replace('_', ' ') }}</span></td>
+          <td>{{ rows|length }} / {{ max_attempts if max_attempts is defined else 5 }}</td>
+          <td>
+            {% if latest %}
+              {% if latest.response_code %}<span class="mono">HTTP {{ latest.response_code }}</span>{% endif %}
+              {% if latest.error_message %}<span class="muted"> · {{ latest.error_message }}</span>{% endif %}
+            {% else %}<span class="muted">Not attempted</span>{% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty">
+    <p>No webhooks received yet.</p>
+    <p class="muted">Configure a source with <code>flask relay add-destination</code>, then send a signed event.</p>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

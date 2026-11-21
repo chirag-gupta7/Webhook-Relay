@@ -1,4 +1,20 @@
-version: '3.8'
+
+x-app-environment: &app-environment
+  APP_ENV: ${APP_ENV:-development}
+  SECRET_KEY: ${SECRET_KEY:-dev-only-change-me}
+  DATABASE_URL: postgresql://${POSTGRES_USER:-admin}:${POSTGRES_PASSWORD:-1234}@db:5432/${POSTGRES_DB:-Webhook_relay}
+  REDIS_URL: redis://redis:6379/0
+  QUEUE_NAME: ${QUEUE_NAME:-webhooks}
+  ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+  ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin}
+  ADMIN_PASSWORD_HASH: ${ADMIN_PASSWORD_HASH:-}
+  ALLOW_PRIVATE_DESTINATIONS: ${ALLOW_PRIVATE_DESTINATIONS:-true}
+  REQUIRE_HTTPS_DESTINATIONS: ${REQUIRE_HTTPS_DESTINATIONS:-false}
+  SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
+  TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-0}
+  SCHEDULER_POLL_SECONDS: ${SCHEDULER_POLL_SECONDS:-30}
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+  LOG_FORMAT: ${LOG_FORMAT:-json}
 
 services:
   db:
@@ -12,7 +28,66 @@ services:
       - '5432:5432'
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-admin} -d ${POSTGRES_DB:-Webhook_relay}']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  redis:
+    image: redis:7
+    container_name: webhook_relay_redis
+    ports:
+      - '6379:6379'
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  app:
+    build: .
+    container_name: webhook_relay_app
+    environment: *app-environment
+    command: sh -c "flask --app run db upgrade && gunicorn --workers 2 --bind 0.0.0.0:8000 run:runner"
+    ports:
+      - '8000:8000'
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD', 'python', '-c', "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz')"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  worker:
+    build: .
+    container_name: webhook_relay_worker
+    environment: *app-environment
+    command: python worker.py
+    depends_on:
+      app:
+        condition: service_healthy
+    restart: unless-stopped
+
+  scheduler:
+    build: .
+    container_name: webhook_relay_scheduler
+    environment: *app-environment
+    command: python scheduler.py
+    depends_on:
+      app:
+        condition: service_healthy
     restart: unless-stopped
 
 volumes:
   postgres_data:
+  redis_data:

@@ -1,0 +1,116 @@
+services:
+  - type: web
+    name: webhook-relay
+    runtime: python
+    plan: starter
+    buildCommand: pip install -r requirements.txt
+    startCommand: flask --app run db upgrade && gunicorn --workers 2 --bind 0.0.0.0:$PORT run:runner
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.11
+      - key: APP_ENV
+        value: production
+      - key: SECRET_KEY
+        generateValue: true
+      - key: ADMIN_USERNAME
+        value: admin
+      - key: ADMIN_PASSWORD_HASH
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: ALLOW_PRIVATE_DESTINATIONS
+        value: 'false'
+      - key: REQUIRE_HTTPS_DESTINATIONS
+        value: 'true'
+      - key: SESSION_COOKIE_SECURE
+        value: 'true'
+      - key: TRUST_PROXY_HOPS
+        value: '1'
+      - key: LOG_LEVEL
+        value: INFO
+      - key: LOG_FORMAT
+        value: json
+
+  - type: worker
+    name: webhook-relay-worker
+    runtime: python
+    plan: starter
+    buildCommand: pip install -r requirements.txt
+    startCommand: python worker.py
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.11
+      - key: APP_ENV
+        value: production
+      - key: SECRET_KEY
+        fromService:
+          type: web
+          name: webhook-relay
+          envVarKey: SECRET_KEY
+      - key: ADMIN_PASSWORD_HASH
+        fromService:
+          type: web
+          name: webhook-relay
+          envVarKey: ADMIN_PASSWORD_HASH
+      - key: DATABASE_URL
+        fromService:
+          type: web
+          name: webhook-relay
+          envVarKey: DATABASE_URL
+      - key: REDIS_URL
+        fromService:
+          type: web
+          name: webhook-relay
+          envVarKey: REDIS_URL
+      - key: ALLOW_PRIVATE_DESTINATIONS
+        value: 'false'
+      - key: REQUIRE_HTTPS_DESTINATIONS
+        value: 'true'
+      - key: LOG_LEVEL
+        value: INFO
+      - key: LOG_FORMAT
+        value: json
+
+  - type: worker
+    name: webhook-relay-scheduler
+    runtime: python
+    plan: starter
+    buildCommand: pip install -r requirements.txt
+    startCommand: python scheduler.py
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.11
+      - key: APP_ENV
+        value: production
+      - key: SECRET_KEY
+        fromService:
+          type: web
+          name: webhook-relay
+          envVarKey: SECRET_KEY
+      - key: ADMIN_PASSWORD_HASH
+        fromService:
+          type: web
+          name: webhook-relay
+          envVarKey: ADMIN_PASSWORD_HASH
+      - key: DATABASE_URL
+        fromService:
+          type: web
+          name: webhook-relay
+          envVarKey: DATABASE_URL
+      - key: REDIS_URL
+        fromService:
+          type: web
+          name: webhook-relay
+          envVarKey: REDIS_URL
+      - key: SCHEDULER_POLL_SECONDS
+        value: '30'
+      - key: LOG_LEVEL
+        value: INFO
+      - key: LOG_FORMAT
+        value: json

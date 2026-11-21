@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Webhook Relay{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  {% if current_user %}
+  <header class="topbar">
+    <a class="brand" href="{{ url_for('dashboard.overview') }}">Webhook<span>Relay</span></a>
+    <nav>
+      <a href="{{ url_for('dashboard.overview') }}">Overview</a>
+      <a href="{{ url_for('dashboard.webhooks') }}">Webhooks</a>
+      <a href="{{ url_for('dashboard.dead_letters') }}">Dead letters</a>
+    </nav>
+    <div class="userbox">
+      <span>{{ current_user }}</span>
+      <form method="post" action="{{ url_for('auth.logout') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="link-button" type="submit">Sign out</button>
+      </form>
+    </div>
+  </header>
+  {% endif %}
+
+  <main class="container">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        <div class="flashes">
+          {% for category, message in messages %}
+            <div class="flash flash-{{ category }}">{{ message }}</div>
+          {% endfor %}
+        </div>
+      {% endif %}
+    {% endwith %}
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="footer">
+    At-least-once delivery · PostgreSQL is the source of truth · UTC timestamps
+  </footer>
+</body>
+</html>
